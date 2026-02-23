@@ -1,0 +1,7 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(cd /c/Users/aronsonm/Documents/GitHub/fed-gov-mcp-template && uv run ruff check . && uv run pytest tests/ -v 2>&1)"
+    ]
+  }
+}

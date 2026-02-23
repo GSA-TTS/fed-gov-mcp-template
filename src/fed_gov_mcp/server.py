@@ -1,13 +1,17 @@
 """MCP server entry point.
 
-Defines the FastMCP instance, sets its name and instructions, then delegates
-tool registration to tools/__init__.py. Keep this file thin — put all tool
-logic in tools/.
+Defines the FastMCP instance, then delegates registration to submodules:
+  - tools/     dataset query tools
+  - prompts/   reusable conversation starters
+  - routes.py  HTTP-only infrastructure (health check, etc.)
+
+Keep this file thin — logic belongs in the submodules.
 """
 
 from fastmcp import FastMCP
 
 from .config import settings
+from .prompts import register_prompts
 from .routes import register_routes
 from .tools import register_tools
 
@@ -20,6 +24,7 @@ mcp = FastMCP(
 )
 
 register_tools(mcp)
+register_prompts(mcp)
 register_routes(mcp)
 
 
