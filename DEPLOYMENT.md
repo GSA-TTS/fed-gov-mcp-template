@@ -139,6 +139,86 @@ Cloud Run assigns a `*.run.app` URL. Pass it to Claude as above.
 
 ---
 
+## Option 4 — cloud.gov (Recommended for Federal Agencies)
+
+cloud.gov is a FedRAMP-authorized PaaS built on Cloud Foundry, operated by GSA. It is the lowest-friction path to a compliant deployment for federal government workloads.
+
+**Prerequisites:**
+- A cloud.gov account ([request sandbox access](https://cloud.gov/sign-up/))
+- [Cloud Foundry CLI (`cf`)](https://docs.cloudfoundry.org/cf-cli/install-go-cli.html) installed
+- Docker CLI and a Docker Hub account (or another registry accessible from cloud.gov)
+
+**Steps:**
+
+1. **Build and push the Docker image** to a registry:
+   ```bash
+   docker build -t yourdockerusername/fed-gov-mcp:latest .
+   docker push yourdockerusername/fed-gov-mcp:latest
+   ```
+
+2. **Log in to cloud.gov:**
+   ```bash
+   cf login -a api.fr.cloud.gov --sso
+   ```
+   Follow the browser prompt to authenticate with your agency credentials.
+
+3. **Target your org and space:**
+   ```bash
+   cf target -o your-org -s your-space
+   ```
+
+4. **Create a `manifest.yml`** in the repo root for repeatable deploys. Cloud Foundry injects `PORT=8080` into the container; set `MCP_PORT` to match:
+   ```yaml
+   ---
+   applications:
+     - name: fed-gov-mcp
+       docker:
+         image: yourdockerusername/fed-gov-mcp:latest
+         username: yourdockerusername
+       instances: 1
+       memory: 512M
+       env:
+         MCP_TRANSPORT: streamable-http
+         MCP_HOST: "0.0.0.0"
+         MCP_PORT: "8080"
+       routes:
+         - route: fed-gov-mcp.app.cloud.gov
+       health-check-type: http
+       health-check-http-endpoint: /health
+   ```
+
+5. **Deploy:**
+   ```bash
+   cf push
+   ```
+
+6. **Set secrets** via `cf set-env` — do not put API keys in `manifest.yml`:
+   ```bash
+   cf set-env fed-gov-mcp EXAMPLE_API_KEY your_key_here
+   cf restage fed-gov-mcp
+   ```
+
+7. **Connect Claude:**
+   ```json
+   {
+     "mcpServers": {
+       "fed-gov-mcp": {
+         "type": "http",
+         "url": "https://fed-gov-mcp.app.cloud.gov/mcp"
+       }
+     }
+   }
+   ```
+
+**Notes:**
+- **PORT vs MCP_PORT:** Cloud Foundry injects `PORT=8080` into the container at runtime. Setting `MCP_PORT=8080` in `manifest.yml` keeps our config in sync with what CF expects.
+- **Health check:** The `/health` endpoint registered in `routes.py` is used as the CF health check target. Without it, CF will fail to start the app in HTTP health-check mode.
+- **Secrets:** `cf set-env` stores values in CF's encrypted environment store. Do not commit API keys in `manifest.yml` — add `manifest.yml` to `.gitignore` if it contains anything sensitive, or keep keys out of it entirely.
+- **FedRAMP:** cloud.gov holds a FedRAMP Moderate authorization. Review your agency's ATO requirements before storing sensitive data or credentials in the app environment.
+- **Sandbox accounts** are free for federal employees but expire after 90 days. Use a project account (tied to an agency org) for persistent deployments.
+
+---
+
 ## Authentication
 
 The template does not include auth by default. For a public deployment, consider one of:
