@@ -1,9 +1,10 @@
 """MCP server entry point.
 
 Defines the FastMCP instance, then delegates registration to submodules:
-  - tools/     dataset query tools
-  - prompts/   reusable conversation starters
-  - routes.py  HTTP-only infrastructure (health check, etc.)
+  - tools/      dataset query tools
+  - prompts/    reusable conversation starters
+  - resources/  static or semi-static data Claude can read directly
+  - routes.py   HTTP-only infrastructure (health check, etc.)
 
 Keep this file thin — logic belongs in the submodules.
 """
@@ -12,6 +13,7 @@ from fastmcp import FastMCP
 
 from .config import settings
 from .prompts import register_prompts
+from .resources import register_resources
 from .routes import register_routes
 from .tools import register_tools
 
@@ -25,6 +27,7 @@ mcp = FastMCP(
 
 register_tools(mcp)
 register_prompts(mcp)
+register_resources(mcp)
 register_routes(mcp)
 
 
