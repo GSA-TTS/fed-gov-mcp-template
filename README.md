@@ -13,11 +13,18 @@ fed-gov-mcp-template/
 ├── src/
 │   └── fed_gov_mcp/
 │       ├── __init__.py
-│       ├── server.py          # FastMCP app + tool registration
+│       ├── server.py          # FastMCP app + registration calls
 │       ├── config.py          # Settings loaded from env vars / .env
-│       └── tools/
-│           ├── __init__.py    # register_tools() aggregator
-│           └── example.py     # Placeholder tool — replace with your API
+│       ├── routes.py          # Custom HTTP routes (health check, etc.)
+│       ├── tools/
+│       │   ├── __init__.py    # register_tools() aggregator
+│       │   └── example.py     # Placeholder tool — replace with your API
+│       ├── prompts/
+│       │   ├── __init__.py    # register_prompts() aggregator
+│       │   └── example.py     # Placeholder prompt
+│       └── resources/
+│           ├── __init__.py    # register_resources() aggregator
+│           └── example.py     # Placeholder resource
 ├── tests/
 │   └── test_tools.py
 ├── .github/
@@ -121,6 +128,119 @@ And document it in `.env.example`:
 
 ```
 CENSUS_API_KEY=your_key_here
+```
+
+---
+
+## Adding a Prompt
+
+Prompts are reusable message templates — they appear as conversation starters or slash commands in Claude's UI.
+
+**Step 1 — Create a prompt file:**
+
+```python
+# src/fed_gov_mcp/prompts/census.py
+from fastmcp import FastMCP
+
+
+def register_census_prompts(mcp: FastMCP) -> None:
+    @mcp.prompt()
+    def explore_census_data(state: str, topic: str = "population") -> str:
+        """Start an exploration session for Census Bureau data.
+
+        Args:
+            state: State name or abbreviation to focus on.
+            topic: What to investigate — e.g. "population", "income", "housing".
+        """
+        return (
+            f"I want to explore {topic} data for {state} using the Census Bureau ACS. "
+            "Please start by describing what estimates are available, "
+            "then help me investigate trends and comparisons."
+        )
+```
+
+**Step 2 — Wire it up in `prompts/__init__.py`:**
+
+```python
+from .census import register_census_prompts
+
+def register_prompts(mcp: FastMCP) -> None:
+    register_example_prompts(mcp)
+    register_census_prompts(mcp)
+```
+
+---
+
+## Adding a Resource
+
+Resources expose static or semi-static data (reference tables, data dictionaries, schemas) that Claude can read directly without calling a tool.
+
+**Step 1 — Create a resource file:**
+
+```python
+# src/fed_gov_mcp/resources/census.py
+from fastmcp import FastMCP
+
+
+def register_census_resources(mcp: FastMCP) -> None:
+    @mcp.resource("census://reference/state-fips")
+    def state_fips_codes() -> str:
+        """FIPS code reference table for all US states and territories.
+
+        Use these codes as the state_fips argument when calling Census tools.
+        """
+        return (
+            "State FIPS Code Reference\n\n"
+            "01 Alabama    02 Alaska     04 Arizona    05 Arkansas\n"
+            "06 California 08 Colorado   09 Connecticut ...\n"
+            "(replace with full table or load from a bundled CSV)"
+        )
+```
+
+For parameterized resources, include a path variable in the URI:
+
+```python
+    @mcp.resource("census://docs/{topic}")
+    def census_docs(topic: str) -> str:
+        """API documentation for a Census Bureau topic."""
+        docs = {
+            "acs1": "ACS 1-Year: annual, areas ≥65k population ...",
+            "acs5": "ACS 5-Year: rolling average, all geographies ...",
+        }
+        return docs.get(topic, f"No documentation found for topic '{topic}'.")
+```
+
+**Step 2 — Wire it up in `resources/__init__.py`:**
+
+```python
+from .census import register_census_resources
+
+def register_resources(mcp: FastMCP) -> None:
+    register_example_resources(mcp)
+    register_census_resources(mcp)
+```
+
+---
+
+## Adding a Custom HTTP Route
+
+Custom routes are only active when `MCP_TRANSPORT=streamable-http`. Add infrastructure endpoints (readiness probes, version info, metrics) in `routes.py` rather than `server.py`.
+
+```python
+# src/fed_gov_mcp/routes.py
+from fastmcp import FastMCP
+from starlette.requests import Request
+from starlette.responses import JSONResponse
+
+
+def register_routes(mcp: FastMCP) -> None:
+    @mcp.custom_route("/health", methods=["GET"])
+    async def health_check(request: Request) -> JSONResponse:
+        return JSONResponse({"status": "healthy", "service": "mcp-server"})
+
+    @mcp.custom_route("/version", methods=["GET"])
+    async def version(request: Request) -> JSONResponse:
+        return JSONResponse({"version": "1.0.0"})
 ```
 
 ---
