@@ -8,6 +8,7 @@ logic in tools/.
 from fastmcp import FastMCP
 
 from .config import settings
+from .routes import register_routes
 from .tools import register_tools
 
 mcp = FastMCP(
@@ -19,6 +20,7 @@ mcp = FastMCP(
 )
 
 register_tools(mcp)
+register_routes(mcp)
 
 
 def main() -> None:
